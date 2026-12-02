@@ -2,6 +2,8 @@ package com.pimenta.bestv.data.remote.api
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.logging.ANDROID
+import io.ktor.client.plugins.logging.Logger
 import java.io.File
 import java.util.concurrent.TimeUnit
 import okhttp3.Cache
@@ -12,7 +14,7 @@ fun createAndroidTmdbHttpClient(
     config: TmdbHttpClientConfig,
     cacheDirectory: File,
 ): HttpClient = HttpClient(OkHttp) {
-    configureTmdbClient(config)
+    configureTmdbClient(config, httpLogger = Logger.ANDROID)
     engine {
         config {
             cache(Cache(cacheDirectory, HTTP_CACHE_SIZE_BYTES))

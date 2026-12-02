@@ -21,7 +21,10 @@ data class TmdbHttpClientConfig(
     val debugLogging: Boolean,
 )
 
-fun HttpClientConfig<*>.configureTmdbClient(config: TmdbHttpClientConfig) {
+fun HttpClientConfig<*>.configureTmdbClient(
+    config: TmdbHttpClientConfig,
+    httpLogger: Logger = Logger.DEFAULT,
+) {
     expectSuccess = true
 
     install(ContentNegotiation) {
@@ -41,7 +44,7 @@ fun HttpClientConfig<*>.configureTmdbClient(config: TmdbHttpClientConfig) {
 
     if (config.debugLogging) {
         install(Logging) {
-            logger = Logger.DEFAULT
+            logger = httpLogger
             level = LogLevel.HEADERS
             sanitizeHeader { header -> header == HttpHeaders.Authorization }
         }
