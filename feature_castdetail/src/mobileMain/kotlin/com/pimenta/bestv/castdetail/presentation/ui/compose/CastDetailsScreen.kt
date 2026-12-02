@@ -100,8 +100,6 @@ fun CastDetailsScreen(
         }
     }
 
-    LaunchedEffect(Unit) { viewModel.handleEvent(CastDetailsEvent.LoadData) }
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = BESTVTheme.colors.black,
@@ -201,7 +199,7 @@ private fun MobileCastDetailsContent(
                 contentAlignment = Alignment.Center,
             ) {
                 MobileError(
-                    onRetry = { onEvent(CastDetailsEvent.LoadData) },
+                    onRetry = { onEvent(CastDetailsEvent.RetryLoad) },
                 )
             }
 

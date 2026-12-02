@@ -43,10 +43,10 @@ import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.ActionBu
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.CastClicked
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.ClearScrollIndex
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.DismissError
-import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadData
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadMoreRecommendations
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadMoreReviews
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadMoreSimilar
+import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.RetryLoad
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.ShowError
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.VideoClicked
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.WorkClicked
@@ -83,9 +83,13 @@ class WorkDetailsViewModel(
 ) : BaseViewModel<WorkDetailsState, WorkDetailsEffect>(
     WorkDetailsState(work, Loading),
 ) {
+    override fun initContent() {
+        loadData()
+    }
+
     fun handleEvent(event: WorkDetailsEvent) {
         when (event) {
-            is LoadData -> loadData()
+            is RetryLoad -> retryLoad()
             is ActionButtonClicked -> actionButtonClicked(event.action)
             is LoadMoreReviews -> loadMoreReviews()
             is LoadMoreRecommendations -> loadMoreRecommendations()
@@ -100,12 +104,8 @@ class WorkDetailsViewModel(
     }
 
     private fun loadData() {
-        if (currentState.state !is Loading) return
-
         viewModelScope.launch {
             try {
-                updateState { it.copy(state = Loading) }
-
                 val countryCode = currentCountryCode().takeIf(String::isNotEmpty) ?: "US"
                 val result = getWorkDetailsUseCase(work.id, work.type.toDomainType(), work.isFavorite, countryCode)
 
@@ -119,6 +119,12 @@ class WorkDetailsViewModel(
                 }
             }
         }
+    }
+
+    private fun retryLoad() {
+        if (currentState.state !is Error) return
+        updateState { it.copy(state = Loading) }
+        loadData()
     }
 
     private fun actionButtonClicked(actionButton: ActionButton) {

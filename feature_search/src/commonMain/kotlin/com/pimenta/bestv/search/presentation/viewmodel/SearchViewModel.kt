@@ -56,6 +56,8 @@ class SearchViewModel(
     private var moviesPaginationJob: Job? = null
     private var tvShowsPaginationJob: Job? = null
 
+    override fun initContent() = Unit
+
     init {
         observeSearchRequests()
         observeSelectedWorkRequests()

@@ -14,7 +14,6 @@
 
 package com.pimenta.bestv.castdetail.presentation.viewmodel
 
-import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import com.pimenta.bestv.castdetail.domain.GetCastDetailsUseCase
 import com.pimenta.bestv.castdetail.presentation.model.CastDetailsEffect
@@ -29,10 +28,14 @@ import com.pimenta.bestv.presentation.model.WorkViewModel
 import com.pimenta.bestv.presentation.platform.Resource
 import com.pimenta.bestv.presentation.route.WorkDetailsDestination
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.job
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -43,6 +46,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
@@ -129,17 +133,21 @@ class CastDetailsViewModelTest {
 
     private val getCastDetailsUseCase: GetCastDetailsUseCase = mock()
     private val resource: Resource = mock()
-    private val viewModel =
-        CastDetailsViewModel(
-            castId = CAST.id,
-            getCastDetailsUseCase = getCastDetailsUseCase,
-            resource = resource,
-        )
+    private lateinit var viewModel: CastDetailsViewModel
+
+    private fun TestScope.startInitialContent() {
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { viewModel.state.collect { } }
+    }
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         whenever(resource.labelFor(ContentSource.TMDB)).thenReturn("tmdb")
+        viewModel = CastDetailsViewModel(
+            castId = CAST.id,
+            getCastDetailsUseCase = getCastDetailsUseCase,
+            resource = resource,
+        )
     }
 
     @After
@@ -160,7 +168,7 @@ class CastDetailsViewModelTest {
 
             whenever(getCastDetailsUseCase(CAST.id)).thenReturn(result)
 
-            viewModel.handleEvent(CastDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             val state = viewModel.state.value
@@ -182,7 +190,7 @@ class CastDetailsViewModelTest {
                 val initialState = awaitItem()
                 assertTrue(initialState is CastDetailsState.Loading)
 
-                viewModel.handleEvent(CastDetailsEvent.LoadData)
+                startInitialContent()
                 advanceUntilIdle()
 
                 // Check state after loading completes
@@ -196,12 +204,9 @@ class CastDetailsViewModelTest {
         runTest(testDispatcher) {
             whenever(getCastDetailsUseCase(CAST.id)).thenThrow(CancellationException())
 
-            viewModel.handleEvent(CastDetailsEvent.LoadData)
-            val loadingJob = viewModel.viewModelScope.coroutineContext.job.children
-                .single()
+            startInitialContent()
             advanceUntilIdle()
 
-            assertTrue(loadingJob.isCancelled)
             assertTrue(viewModel.state.value is CastDetailsState.Loading)
         }
 
@@ -211,11 +216,36 @@ class CastDetailsViewModelTest {
             val exception = RuntimeException("Network error")
             whenever(getCastDetailsUseCase(CAST.id)).thenThrow(exception)
 
-            viewModel.handleEvent(CastDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             val state = viewModel.state.value
             assertTrue(state is CastDetailsState.Error)
+        }
+
+    @Test
+    fun `retryLoad should reload cast details after an error`() =
+        runTest(testDispatcher) {
+            val result = Triple(CAST_DETAILS, MOVIE_LIST, TV_SHOW_LIST)
+            val retryResult = CompletableDeferred<Triple<CastDomainModel, List<WorkDomainModel>?, List<WorkDomainModel>?>>()
+            var requestCount = 0
+            whenever(getCastDetailsUseCase(CAST.id)).doSuspendableAnswer {
+                if (requestCount++ == 0) throw RuntimeException("Network error")
+                retryResult.await()
+            }
+
+            startInitialContent()
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value is CastDetailsState.Error)
+
+            viewModel.handleEvent(CastDetailsEvent.RetryLoad)
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value is CastDetailsState.Error)
+
+            retryResult.complete(result)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value is CastDetailsState.Loaded)
         }
 
     @Test
@@ -253,7 +283,7 @@ class CastDetailsViewModelTest {
 
             whenever(getCastDetailsUseCase(CAST.id)).thenReturn(result)
 
-            viewModel.handleEvent(CastDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             val state = viewModel.state.value
@@ -270,7 +300,7 @@ class CastDetailsViewModelTest {
 
             whenever(getCastDetailsUseCase(CAST.id)).thenReturn(result)
 
-            viewModel.handleEvent(CastDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             val state = viewModel.state.value

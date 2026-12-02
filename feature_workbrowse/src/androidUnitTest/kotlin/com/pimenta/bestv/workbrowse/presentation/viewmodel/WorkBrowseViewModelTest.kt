@@ -20,11 +20,13 @@ import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState
 import com.pimenta.bestv.workbrowse.presentation.model.TopWorkTypeViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -121,13 +123,16 @@ class WorkBrowseViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel() =
-        WorkBrowseViewModel(
+    private fun TestScope.createViewModel(): WorkBrowseViewModel {
+        val viewModel = WorkBrowseViewModel(
             getBrowseDataUseCase = getBrowseDataUseCase,
             observeFavoritesUseCase = observeFavoritesUseCase,
             searchRoute = searchRoute,
             resource = resource,
         )
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { viewModel.state.collect { } }
+        return viewModel
+    }
 
     private suspend fun TestScope.transitionToLoadedState() {
         viewModel.handleEvent(WorkBrowseEvent.SplashAnimationFinished)
@@ -146,6 +151,7 @@ class WorkBrowseViewModelTest {
         observedFavorites.value = listOf(domainWork(1, WorkDomainModel.Type.MOVIE, true))
         viewModel = createViewModel()
         advanceUntilIdle()
+        transitionToLoadedState()
 
         val loaded = viewModel.state.value.state as WorkBrowseState.State.Loaded
         assertEquals(1, loaded.selectedSectionIndex)
@@ -184,6 +190,7 @@ class WorkBrowseViewModelTest {
         viewModel = createViewModel()
 
         advanceUntilIdle()
+        transitionToLoadedState()
 
         assertTrue(viewModel.state.value.state is WorkBrowseViewModelStateLoaded)
     }
@@ -196,6 +203,7 @@ class WorkBrowseViewModelTest {
         viewModel = createViewModel()
 
         advanceUntilIdle()
+        transitionToLoadedState()
 
         assertTrue(viewModel.state.value.state is WorkBrowseViewModelStateLoaded)
     }
@@ -205,6 +213,7 @@ class WorkBrowseViewModelTest {
         whenever(getBrowseDataUseCase()).thenThrow(RuntimeException("Network unavailable"))
         viewModel = createViewModel()
         advanceUntilIdle()
+        transitionToLoadedState()
 
         assertTrue(viewModel.state.value.state is WorkBrowseState.State.Error)
     }
@@ -306,6 +315,7 @@ class WorkBrowseViewModelTest {
         assertTrue(observerJob?.isCancelled == true)
         refreshFinished.complete(BROWSE_SECTIONS)
         advanceUntilIdle()
+        transitionToLoadedState()
     }
 
     @Test
@@ -324,6 +334,7 @@ class WorkBrowseViewModelTest {
             .thenReturn(BROWSE_SECTIONS)
         viewModel = createViewModel()
         advanceUntilIdle()
+        transitionToLoadedState()
         assertTrue(viewModel.state.value.state is WorkBrowseViewModelStateError)
 
         viewModel.handleEvent(WorkBrowseEvent.RetryLoad)

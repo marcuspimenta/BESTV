@@ -40,9 +40,13 @@ class CastDetailsViewModel(
 ) : BaseViewModel<CastDetailsState, CastDetailsEffect>(
     CastDetailsState.Loading,
 ) {
+    override fun initContent() {
+        loadData()
+    }
+
     fun handleEvent(event: CastDetailsEvent) {
         when (event) {
-            is CastDetailsEvent.LoadData -> loadData()
+            is CastDetailsEvent.RetryLoad -> loadData()
             is CastDetailsEvent.WorkClicked -> handleWorkClicked(event.work)
         }
     }
@@ -50,8 +54,6 @@ class CastDetailsViewModel(
     private fun loadData() {
         viewModelScope.launch {
             try {
-                updateState { CastDetailsState.Loading }
-
                 val (castDetails, movies, tvShows) = getCastDetailsUseCase(castId)
 
                 updateState {

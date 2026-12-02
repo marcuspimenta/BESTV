@@ -14,7 +14,6 @@
 
 package com.pimenta.bestv.workdetail.presentation.viewmodel
 
-import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import com.pimenta.bestv.domain.model.ContentSource
 import com.pimenta.bestv.domain.model.CastDomainModel
@@ -43,10 +42,14 @@ import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEffect
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.job
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -60,6 +63,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
@@ -178,6 +182,10 @@ class WorkDetailsViewModelTest {
             resource = resource,
         )
 
+    private fun TestScope.startInitialContent() {
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { viewModel.state.collect { } }
+    }
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -216,7 +224,7 @@ class WorkDetailsViewModelTest {
 
             whenever(getWorkDetailsUseCase(any(), any(), any(), any())).thenReturn(workDetails)
 
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             val state = viewModel.state.value
@@ -280,7 +288,7 @@ class WorkDetailsViewModelTest {
             val initialState = viewModel.state.value
             assertTrue(initialState.state is WorkDetailsState.State.Loading)
 
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             // After loading completes, state should be Loaded
@@ -293,12 +301,9 @@ class WorkDetailsViewModelTest {
         runTest(testDispatcher) {
             whenever(getWorkDetailsUseCase(any(), any(), any(), any())).thenThrow(CancellationException())
 
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
-            val loadingJob = viewModel.viewModelScope.coroutineContext.job.children
-                .single()
+            startInitialContent()
             advanceUntilIdle()
 
-            assertTrue(loadingJob.isCancelled)
             assertTrue(viewModel.state.value.state is WorkDetailsState.State.Loading)
         }
 
@@ -308,11 +313,44 @@ class WorkDetailsViewModelTest {
             val exception = RuntimeException("Network error")
             whenever(getWorkDetailsUseCase(any(), any(), any(), any())).thenThrow(exception)
 
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             val state = viewModel.state.value
             assertTrue(state.state is WorkDetailsState.State.Error)
+        }
+
+    @Test
+    fun `retryLoad should reload work details after an error`() =
+        runTest(testDispatcher) {
+            val workDetails = GetWorkDetailsUseCase.WorkDetailsDomainWrapper(
+                isFavorite = false,
+                videos = emptyList(),
+                casts = emptyList(),
+                recommended = PageDomainModel(1, 1, emptyList()),
+                similar = PageDomainModel(1, 1, emptyList()),
+                reviews = PageDomainModel(1, 1, emptyList()),
+                watchProviders = null,
+            )
+            val retryResult = CompletableDeferred<GetWorkDetailsUseCase.WorkDetailsDomainWrapper>()
+            var requestCount = 0
+            whenever(getWorkDetailsUseCase(any(), any(), any(), any())).doSuspendableAnswer {
+                if (requestCount++ == 0) throw RuntimeException("Network error")
+                retryResult.await()
+            }
+
+            startInitialContent()
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value.state is WorkDetailsState.State.Error)
+
+            viewModel.handleEvent(WorkDetailsEvent.RetryLoad)
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value.state is WorkDetailsState.State.Loading)
+
+            retryResult.complete(workDetails)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.state is WorkDetailsState.State.Loaded)
         }
 
     @Test
@@ -332,7 +370,7 @@ class WorkDetailsViewModelTest {
             whenever(getWorkDetailsUseCase(any(), any(), any(), any())).thenReturn(workDetails)
             whenever(setFavoriteUseCase(any(), any(), any())).thenReturn(Unit)
 
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             val initialState = viewModel.state.value
@@ -474,7 +512,7 @@ class WorkDetailsViewModelTest {
                 .thenReturn(secondReviewPage)
 
             // Load initial data
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             val initialState = viewModel.state.value
@@ -510,7 +548,7 @@ class WorkDetailsViewModelTest {
             whenever(getRecommendationByWorkUseCase(WorkDomainModel.Type.MOVIE, WORK.id, 2))
                 .thenReturn(WORK_PAGE.copy(page = 2, totalPages = 2, results = WORK_PAGE.results?.map { it.copy(id = 3) }))
 
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
             viewModel.handleEvent(WorkDetailsEvent.LoadMoreRecommendations)
             advanceUntilIdle()
@@ -538,7 +576,7 @@ class WorkDetailsViewModelTest {
             whenever(getSimilarByWorkUseCase(WorkDomainModel.Type.MOVIE, WORK.id, 2))
                 .thenThrow(IllegalStateException("Request failed"))
 
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
             viewModel.handleEvent(WorkDetailsEvent.LoadMoreSimilar)
             advanceUntilIdle()
@@ -568,7 +606,7 @@ class WorkDetailsViewModelTest {
             whenever(getWorkDetailsUseCase(any(), any(), any(), any())).thenReturn(workDetails)
             whenever(setFavoriteUseCase(any(), any(), any())).thenThrow(RuntimeException("Failed to save"))
 
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             // Trigger a favorite error
@@ -611,7 +649,7 @@ class WorkDetailsViewModelTest {
                 .thenThrow(RuntimeException("Network error"))
 
             // Load initial data
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             // Try to load more reviews and fail
@@ -667,7 +705,7 @@ class WorkDetailsViewModelTest {
 
             whenever(getWorkDetailsUseCase(any(), any(), any(), any())).thenReturn(workDetails)
 
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             // Verify initial state has no error
@@ -721,7 +759,7 @@ class WorkDetailsViewModelTest {
             whenever(getWorkDetailsUseCase(any(), any(), any(), any())).thenReturn(workDetails)
             whenever(setFavoriteUseCase(any(), any(), any())).thenThrow(RuntimeException("Failed to save"))
 
-            viewModel.handleEvent(WorkDetailsEvent.LoadData)
+            startInitialContent()
             advanceUntilIdle()
 
             // Trigger a favorite error

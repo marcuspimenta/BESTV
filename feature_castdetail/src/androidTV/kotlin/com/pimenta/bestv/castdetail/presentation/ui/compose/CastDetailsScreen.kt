@@ -69,14 +69,10 @@ fun CastDetailsScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        viewModel.handleEvent(CastDetailsEvent.LoadData)
-    }
-
     TVCastDetailsContent(
         state = state,
         onWorkClick = { viewModel.handleEvent(CastDetailsEvent.WorkClicked(it)) },
-        onRetryClicked = { viewModel.handleEvent(CastDetailsEvent.LoadData) },
+        onRetryClicked = { viewModel.handleEvent(CastDetailsEvent.RetryLoad) },
         modifier = modifier,
     )
 }

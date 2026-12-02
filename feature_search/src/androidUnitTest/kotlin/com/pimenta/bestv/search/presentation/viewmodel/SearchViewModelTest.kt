@@ -36,9 +36,14 @@ import com.pimenta.bestv.search.presentation.viewmodel.SearchRequestProcessor.Se
 import com.pimenta.bestv.search.presentation.viewmodel.SelectedWorkRequestProcessor.SelectedWorkAction
 import app.cash.turbine.test
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -179,6 +184,7 @@ class SearchViewModelTest {
     private val selectedWorkActions = MutableSharedFlow<SelectedWorkAction>(extraBufferCapacity = 1)
 
     private lateinit var viewModel: SearchViewModel
+    private lateinit var stateCollectionJob: Job
 
     @Before
     fun setUp() {
@@ -219,13 +225,20 @@ class SearchViewModelTest {
             selectedWorkRequestProcessor,
             resource,
         )
+        stateCollectionJob = collectState()
     }
 
     @After
     fun tearDown() {
+        stateCollectionJob.cancel()
         viewModel.viewModelScope.cancel()
         Dispatchers.resetMain()
     }
+
+    private fun collectState(): Job =
+        CoroutineScope(testDispatcher).launch(start = CoroutineStart.UNDISPATCHED) {
+            viewModel.state.collect { }
+        }
 
     @Test
     fun `should search works by query and update state`() =
@@ -376,6 +389,8 @@ class SearchViewModelTest {
             selectedWorkRequestProcessor,
             resource,
         )
+        stateCollectionJob.cancel()
+        stateCollectionJob = collectState()
         val initialResult = MOVIE_PAGE_DOMAIN_MODEL to TV_SHOW_PAGE_DOMAIN_MODEL
         whenever(searchWorksByQueryUseCase(QUERY)).thenReturn(initialResult)
         whenever(searchWorksByQueryUseCase("Superman")).thenReturn(initialResult)
@@ -502,6 +517,7 @@ class SearchViewModelTest {
 
             // Clear search
             viewModel.handleEvent(SearchEvent.ClearSearch)
+            advanceUntilIdle()
 
             // State should be reset
             val clearedState = viewModel.state.value

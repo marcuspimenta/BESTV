@@ -55,7 +55,6 @@ import com.pimenta.bestv.workdetail.resources.Res
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEffect.Navigate
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEffect.OpenExternalUrl
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.ActionButtonClicked
-import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadData
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState.ActionButton.SaveWork
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState.Content.Header
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState.State.Loaded
@@ -121,8 +120,6 @@ fun WorkDetailsScreen(
             }
         }
     }
-    LaunchedEffect(Unit) { viewModel.handleEvent(LoadData) }
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = screenBackgroundColor,

@@ -15,19 +15,20 @@
 package com.pimenta.bestv.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
 /**
  * Created by marcus on 21-10-2025.
  */
 abstract class BaseViewModel<ViewState, ViewEffect>(
-    initialState: ViewState,
+    val initialState: ViewState,
 ) : ViewModel() {
     private val mutableStateFlow = MutableStateFlow(initialState)
     private val effectChannel = Channel<ViewEffect>(Channel.BUFFERED)
@@ -35,11 +36,16 @@ abstract class BaseViewModel<ViewState, ViewEffect>(
     protected val currentState: ViewState
         get() = mutableStateFlow.value
 
-    val state: StateFlow<ViewState>
-        get() = mutableStateFlow.asStateFlow()
+    // Lazily starts on first collection, invoking initContent once.
+    val state = mutableStateFlow
+        .onStart { initContent() }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Lazily,
+            initialState,
+        )
 
-    val effects: Flow<ViewEffect>
-        get() = effectChannel.receiveAsFlow()
+    val effects = effectChannel.receiveAsFlow()
 
     protected fun updateState(function: (ViewState) -> ViewState) {
         mutableStateFlow.update(function)
@@ -48,4 +54,6 @@ abstract class BaseViewModel<ViewState, ViewEffect>(
     protected fun emitEffect(effect: ViewEffect) {
         effectChannel.trySend(effect)
     }
+
+    abstract fun initContent()
 }

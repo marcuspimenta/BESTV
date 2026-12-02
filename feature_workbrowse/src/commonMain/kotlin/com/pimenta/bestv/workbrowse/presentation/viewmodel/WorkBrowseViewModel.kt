@@ -51,7 +51,7 @@ class WorkBrowseViewModel(
 ) : BaseViewModel<WorkBrowseState, WorkBrowseEffect>(
     WorkBrowseState(),
 ) {
-    init {
+    override fun initContent() {
         observeFavorites()
         handleLoadData()
     }
@@ -120,7 +120,9 @@ class WorkBrowseViewModel(
         viewModelScope.launch {
             try {
                 val sectionsDetails = getBrowseDataUseCase()
-                awaitSplashAnimationFinished()
+                if (sectionsDetails.movieSections.isNotEmpty() || sectionsDetails.tvShowSections.isNotEmpty()) {
+                    awaitSplashAnimationFinished()
+                }
                 displayBrowseSections(sectionsDetails, currentState.latestFavorites)
             } catch (cancellation: CancellationException) {
                 throw cancellation

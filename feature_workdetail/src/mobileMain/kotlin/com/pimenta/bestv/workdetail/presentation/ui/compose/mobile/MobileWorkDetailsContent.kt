@@ -39,10 +39,10 @@ import com.pimenta.bestv.workdetail.resources.Res
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.CastClicked
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.DismissError
-import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadData
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadMoreRecommendations
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadMoreReviews
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadMoreSimilar
+import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.RetryLoad
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.VideoClicked
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.WorkClicked
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState
@@ -95,7 +95,7 @@ internal fun MobileWorkDetailsContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     MobileError(
-                        onRetry = { onEvent(LoadData) },
+                        onRetry = { onEvent(RetryLoad) },
                     )
                 }
 

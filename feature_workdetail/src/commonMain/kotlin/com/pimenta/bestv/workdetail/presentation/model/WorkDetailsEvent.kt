@@ -19,7 +19,7 @@ import com.pimenta.bestv.presentation.model.WorkViewModel
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState.ActionButton
 
 sealed interface WorkDetailsEvent {
-    data object LoadData : WorkDetailsEvent
+    data object RetryLoad : WorkDetailsEvent
 
     data class ActionButtonClicked(
         val action: ActionButton,

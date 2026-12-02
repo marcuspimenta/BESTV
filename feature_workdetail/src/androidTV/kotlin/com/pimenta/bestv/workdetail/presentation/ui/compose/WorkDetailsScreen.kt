@@ -54,10 +54,10 @@ import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.ActionBu
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.CastClicked
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.ClearScrollIndex
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.DismissError
-import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadData
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadMoreRecommendations
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadMoreReviews
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.LoadMoreSimilar
+import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.RetryLoad
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.VideoClicked
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.WorkClicked
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState
@@ -97,10 +97,6 @@ fun WorkDetailsScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        viewModel.handleEvent(LoadData)
-    }
-
     TVWorkDetailsContent(
         state = state,
         actionClicked = { viewModel.handleEvent(ActionButtonClicked(it)) },
@@ -110,7 +106,7 @@ fun WorkDetailsScreen(
         onLoadMoreReviews = { viewModel.handleEvent(LoadMoreReviews) },
         onLoadMoreRecommendations = { viewModel.handleEvent(LoadMoreRecommendations) },
         onLoadMoreSimilar = { viewModel.handleEvent(LoadMoreSimilar) },
-        onRetryClicked = { viewModel.handleEvent(LoadData) },
+        onRetryClicked = { viewModel.handleEvent(RetryLoad) },
         onDismissError = { viewModel.handleEvent(DismissError) },
         onClearScrollIndex = { viewModel.handleEvent(ClearScrollIndex) },
         modifier = modifier,

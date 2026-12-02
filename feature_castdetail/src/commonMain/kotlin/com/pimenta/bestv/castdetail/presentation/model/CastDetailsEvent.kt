@@ -22,7 +22,7 @@ import com.pimenta.bestv.presentation.model.WorkViewModel
  * Created by marcus on 21-10-2025.
  */
 sealed interface CastDetailsEvent {
-    object LoadData : CastDetailsEvent
+    object RetryLoad : CastDetailsEvent
 
     data class WorkClicked(
         val work: WorkViewModel,
