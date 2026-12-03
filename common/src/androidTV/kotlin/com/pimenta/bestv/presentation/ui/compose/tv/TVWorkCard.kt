@@ -42,8 +42,9 @@ fun TVWorkCard(
     onFocusChanged: (Boolean) -> Unit = {},
     initialFocusRequester: FocusRequester? = null,
     requestInitialFocus: Boolean = false,
+    focusRequestKey: String? = null,
 ) {
-    LaunchedEffect(requestInitialFocus, initialFocusRequester) {
+    LaunchedEffect(requestInitialFocus, initialFocusRequester, focusRequestKey) {
         if (requestInitialFocus) {
             initialFocusRequester?.requestFocus()
         }

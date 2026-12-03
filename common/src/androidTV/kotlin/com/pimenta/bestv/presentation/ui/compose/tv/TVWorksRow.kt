@@ -52,6 +52,7 @@ fun TVWorksRow(
     initialFocusRequester: FocusRequester? = null,
     initialFocusWorkId: Int? = null,
     requestInitialFocus: Boolean = false,
+    focusRequestKey: String? = null,
 ) {
     if (works.isEmpty()) return
 
@@ -104,6 +105,7 @@ fun TVWorksRow(
                     onClick = { onWorkClick(work) },
                     initialFocusRequester = focusRequester,
                     requestInitialFocus = requestInitialFocus && focusRequester != null,
+                    focusRequestKey = focusRequestKey.takeIf { focusRequester != null },
                     onFocusChanged = { focused ->
                         if (focused) {
                             onWorkFocused(work)

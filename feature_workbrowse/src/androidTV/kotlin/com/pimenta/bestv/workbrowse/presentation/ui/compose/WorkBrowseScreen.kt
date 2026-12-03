@@ -40,11 +40,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.BottomStart
 import androidx.compose.ui.Modifier
@@ -233,12 +235,14 @@ private fun TVBrowseSections(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val focusRequester = remember { FocusRequester() }
     val sectionStateHolder = rememberSaveableStateHolder()
-    val initiallyFocusedSections = remember { mutableSetOf<String>() }
+    val focusedWorkIdsBySection = remember { mutableStateMapOf<String, Int>() }
     val drawerItemFocusRequesters = remember(sections.size) {
         List(sections.size) { FocusRequester() }
     }
     val selectedSection = sections[selectedSectionIndex]
+    val selectedSectionKey = selectedSection.saveableKey()
     var drawerWasOpen by remember { mutableStateOf(false) }
+    var drawerOpenedSectionKey by remember { mutableStateOf(selectedSectionKey) }
 
     BackHandler {
         if (drawerState.currentValue == DrawerValue.Open) {
@@ -251,10 +255,14 @@ private fun TVBrowseSections(
     LaunchedEffect(drawerState.currentValue) {
         if (drawerState.currentValue == DrawerValue.Open) {
             drawerWasOpen = true
+            drawerOpenedSectionKey = selectedSectionKey
             drawerItemFocusRequesters.getOrNull(selectedSectionIndex)?.requestFocus()
         } else if (drawerWasOpen) {
             drawerWasOpen = false
-            focusRequester.requestFocus()
+            if (drawerOpenedSectionKey == selectedSectionKey) {
+                withFrameNanos { }
+                focusRequester.requestFocus()
+            }
         }
     }
 
@@ -293,13 +301,18 @@ private fun TVBrowseSections(
                         }
                     },
             ) {
-                sectionStateHolder.SaveableStateProvider(selectedSection.saveableKey()) {
+                sectionStateHolder.SaveableStateProvider(selectedSectionKey) {
                     TVSection(
                         section = selectedSection,
                         focusRequester = focusRequester,
-                        initiallyFocusedSections = initiallyFocusedSections,
+                        focusRequestKey = selectedSectionKey,
+                        focusTargetWorkId = focusedWorkIdsBySection[selectedSection.saveableKey()]
+                            ?: workSelected?.id,
                         workSelected = workSelected,
-                        onWorkSelected = onWorkSelected,
+                        onWorkSelected = { work ->
+                            focusedWorkIdsBySection[selectedSection.saveableKey()] = work.id
+                            onWorkSelected(work)
+                        },
                         onWorkClicked = onWorkClicked,
                         onRetryTvShowsClicked = onRetryTvShowsClicked,
                         modifier = Modifier,
@@ -397,7 +410,8 @@ private fun NavigationDrawerScope.TVBrowseDrawerContent(
 private fun TVSection(
     section: Section,
     focusRequester: FocusRequester,
-    initiallyFocusedSections: MutableSet<String>,
+    focusRequestKey: String,
+    focusTargetWorkId: Int?,
     workSelected: WorkViewModel?,
     onWorkSelected: (WorkViewModel) -> Unit,
     onWorkClicked: (WorkViewModel) -> Unit,
@@ -408,9 +422,9 @@ private fun TVSection(
         is Search -> Unit
         is Favorites ->
             TVSectionWorks(
-                sectionKey = section.saveableKey(),
                 focusRequester = focusRequester,
-                initiallyFocusedSections = initiallyFocusedSections,
+                focusRequestKey = focusRequestKey,
+                focusTargetWorkId = focusTargetWorkId,
                 workSelected = workSelected,
                 content = section.content,
                 onWorkSelected = onWorkSelected,
@@ -420,9 +434,9 @@ private fun TVSection(
 
         is Movies ->
             TVSectionWorks(
-                sectionKey = section.saveableKey(),
                 focusRequester = focusRequester,
-                initiallyFocusedSections = initiallyFocusedSections,
+                focusRequestKey = focusRequestKey,
+                focusTargetWorkId = focusTargetWorkId,
                 workSelected = workSelected,
                 content = section.content,
                 onWorkSelected = onWorkSelected,
@@ -446,9 +460,9 @@ private fun TVSection(
                 TvShowsLoadState.Loaded -> {
                     if (section.content.any { it.works.isNotEmpty() }) {
                         TVSectionWorks(
-                            sectionKey = section.saveableKey(),
                             focusRequester = focusRequester,
-                            initiallyFocusedSections = initiallyFocusedSections,
+                            focusRequestKey = focusRequestKey,
+                            focusTargetWorkId = focusTargetWorkId,
                             workSelected = workSelected,
                             content = section.content,
                             onWorkSelected = onWorkSelected,
@@ -470,9 +484,9 @@ private fun TVSection(
 
 @Composable
 private fun TVSectionWorks(
-    sectionKey: String,
     focusRequester: FocusRequester,
-    initiallyFocusedSections: MutableSet<String>,
+    focusRequestKey: String,
+    focusTargetWorkId: Int?,
     workSelected: WorkViewModel?,
     content: List<ContentSection>,
     onWorkSelected: (WorkViewModel) -> Unit,
@@ -480,8 +494,6 @@ private fun TVSectionWorks(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    val shouldRequestInitialFocus = sectionKey !in initiallyFocusedSections
-    val hasWorks = content.any { it.works.isNotEmpty() }
 
     TVSlideInFromBottom(
         modifier = modifier.fillMaxSize(),
@@ -508,18 +520,13 @@ private fun TVSectionWorks(
                 onWorkSelected = onWorkSelected,
                 onWorkClicked = onWorkClicked,
                 initialFocusRequester = focusRequester,
-                requestInitialFocus = shouldRequestInitialFocus,
-                focusTargetWorkId = workSelected?.id,
+                requestInitialFocus = true,
+                focusRequestKey = focusRequestKey,
+                focusTargetWorkId = focusTargetWorkId,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
             )
-        }
-
-        LaunchedEffect(sectionKey, hasWorks) {
-            if (hasWorks) {
-                initiallyFocusedSections.add(sectionKey)
-            }
         }
     }
 }
@@ -577,10 +584,15 @@ private fun TVSectionWorkList(
     onWorkClicked: (WorkViewModel) -> Unit,
     initialFocusRequester: FocusRequester,
     requestInitialFocus: Boolean,
+    focusRequestKey: String,
     focusTargetWorkId: Int?,
     modifier: Modifier = Modifier,
 ) {
     val firstContentIndex = content.indexOfFirst { it.works.isNotEmpty() }
+    val targetWorkContentIndex = content.indexOfFirst { contentItem ->
+        focusTargetWorkId != null && contentItem.works.any { it.id == focusTargetWorkId }
+    }
+    val focusTargetContentIndex = if (targetWorkContentIndex >= 0) targetWorkContentIndex else firstContentIndex
 
     LazyColumn(
         state = listState,
@@ -603,9 +615,10 @@ private fun TVSectionWorkList(
                 paginationEnabled = false,
                 titleStartPadding = BESTVTheme.scale.s500,
                 worksStartPadding = BESTVTheme.scale.s500,
-                initialFocusRequester = initialFocusRequester.takeIf { index == firstContentIndex },
+                initialFocusRequester = initialFocusRequester.takeIf { index == focusTargetContentIndex },
                 initialFocusWorkId = focusTargetWorkId.takeIf { id -> contentItem.works.any { it.id == id } },
-                requestInitialFocus = requestInitialFocus && index == firstContentIndex,
+                requestInitialFocus = requestInitialFocus && index == focusTargetContentIndex,
+                focusRequestKey = focusRequestKey.takeIf { index == focusTargetContentIndex },
                 modifier = Modifier
                     .fadeAtTopEdge(
                         listState = listState,
