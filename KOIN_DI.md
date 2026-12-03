@@ -176,7 +176,7 @@ val searchModule = module {
 
 The feature module keeps the concrete repository registration and the port binding together. Use cases depend on the feature's `domain.repository` interface, while Koin knows the `data.repository` implementation. The same data binding pattern is used by Work Browse, Work Details, and Cast Details. Recommendation binds its output domain port directly to a platform TV provider; its movie input port binds to a data repository. KMP feature binding tests live in `androidUnitTest` and resolve these ports with test infrastructure.
 
-`GetBrowseDataUseCase` loads the Browse catalog from the network. Favorite sections are observed separately through `ObserveFavoritesUseCase`, which combines the movie and TV favorite flows backed by SQLDelight.
+`GetBrowseDataUseCase` loads movie sections for the initial Browse screen. `GetTvShowBrowseDataUseCase` loads TV sections after the user selects TV Shows, with successful results retained by the browse ViewModel. Favorite sections are observed separately through `ObserveFavoritesUseCase`, which combines the movie and TV favorite flows backed by SQLDelight.
 
 ## DSL Reference
 

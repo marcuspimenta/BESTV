@@ -63,12 +63,20 @@ data class WorkBrowseState(
 
         data class TvShows(
             val content: List<ContentSection>,
+            val loadState: TvShowsLoadState = TvShowsLoadState.Loaded,
         ) : Section(CommonRes.drawable.tv, CommonRes.string.tv_shows_title)
 
         data class Favorites(
             val content: List<ContentSection>,
         ) : Section(CommonRes.drawable.favorite, workbrowseR.string.favorites)
     }
+}
+
+enum class TvShowsLoadState {
+    NotLoaded,
+    Loading,
+    Loaded,
+    Error,
 }
 
 sealed class ContentSection(

@@ -2,6 +2,7 @@ package com.pimenta.bestv.workbrowse.presentation.ui.compose.tv
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -11,6 +12,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.input.key.Key
 import androidx.compose.runtime.mutableStateOf
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.pimenta.bestv.common.R
 import com.pimenta.bestv.presentation.model.WorkType
 import com.pimenta.bestv.presentation.model.WorkViewModel
 import com.pimenta.bestv.presentation.theme.BESTVTheme
@@ -21,7 +24,10 @@ import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.Favorites
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.Movies
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.Search
+import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.TvShows
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.State.Loaded
+import com.pimenta.bestv.workbrowse.presentation.model.TvShowsLoadState
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -169,7 +175,7 @@ class TVWorkBrowseFocusTest {
             composeTestRule.onNodeWithContentDescription("Movie $index").assertIsFocused()
         }
 
-        composeTestRule.runOnIdle { selectSection(state, 2) }
+        composeTestRule.runOnIdle { selectSection(state, 3) }
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithContentDescription("Favorite 0").fetchSemanticsNodes().isNotEmpty()
         }
@@ -179,6 +185,35 @@ class TVWorkBrowseFocusTest {
         }
 
         composeTestRule.onNodeWithContentDescription("Movie 8").assertIsDisplayed()
+    }
+
+    @Test
+    fun tvShowsErrorRetryInvokesTheSectionRetryCallback() {
+        var retryCount = 0
+        composeTestRule.setContent {
+            BESTVTheme {
+                TVWorkBrowseContent(
+                    state = browseState(
+                        works = testWorks(),
+                        selectedSectionIndex = 2,
+                        tvShowsLoadState = TvShowsLoadState.Error,
+                    ),
+                    onBackClicked = {},
+                    onSplashAnimationFinished = {},
+                    onSectionClicked = {},
+                    onWorkSelected = {},
+                    onWorkClicked = {},
+                    onRetryClicked = {},
+                    onRetryTvShowsClicked = { retryCount++ },
+                )
+            }
+        }
+
+        val retryButton = InstrumentationRegistry.getInstrumentation().targetContext
+            .getString(R.string.error_fragment_button)
+        composeTestRule.onNodeWithText(retryButton).performClick()
+
+        composeTestRule.runOnIdle { assertEquals(1, retryCount) }
     }
 
     private fun testWorks(): List<WorkViewModel> {
@@ -209,13 +244,16 @@ class TVWorkBrowseFocusTest {
         works: List<WorkViewModel>,
         workSelected: WorkViewModel = works.first(),
         favoriteWorks: List<WorkViewModel> = works,
+        selectedSectionIndex: Int = 1,
+        tvShowsLoadState: TvShowsLoadState = TvShowsLoadState.Loaded,
     ) = WorkBrowseState(
         state = Loaded(
             workSelected = workSelected,
-            selectedSectionIndex = 1,
+            selectedSectionIndex = selectedSectionIndex,
             sections = listOf(
                 Search,
                 Movies(listOf(testContent(works))),
+                TvShows(emptyList(), tvShowsLoadState),
                 Favorites(listOf(testContent(favoriteWorks))),
             ),
         ),

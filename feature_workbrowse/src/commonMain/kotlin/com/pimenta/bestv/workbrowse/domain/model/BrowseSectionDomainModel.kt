@@ -15,11 +15,3 @@ sealed interface BrowseSectionDomainModel {
         override val works: List<WorkDomainModel>,
     ) : BrowseSectionDomainModel
 }
-
-data class BrowseSectionDetails(
-    val movieSections: List<BrowseSectionDomainModel>,
-    val tvShowSections: List<BrowseSectionDomainModel>,
-) {
-    val hasSections: Boolean
-        get() = movieSections.isNotEmpty() || tvShowSections.isNotEmpty()
-}

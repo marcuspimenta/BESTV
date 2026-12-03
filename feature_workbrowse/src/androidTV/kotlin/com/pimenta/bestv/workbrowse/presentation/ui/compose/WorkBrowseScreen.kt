@@ -21,6 +21,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,6 +96,7 @@ import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.T
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.State.Error
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.State.Loaded
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.State.Loading
+import com.pimenta.bestv.workbrowse.presentation.model.TvShowsLoadState
 import com.pimenta.bestv.workbrowse.presentation.viewmodel.WorkBrowseViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -128,6 +130,7 @@ fun WorkBrowseScreen(
         onWorkSelected = { viewModel.handleEvent(WorkBrowseEvent.WorkSelected(it)) },
         onWorkClicked = { viewModel.handleEvent(WorkBrowseEvent.WorkClicked(it)) },
         onRetryClicked = { viewModel.handleEvent(WorkBrowseEvent.RetryLoad) },
+        onRetryTvShowsClicked = { viewModel.handleEvent(WorkBrowseEvent.RetryTvShowsLoad) },
         modifier = modifier,
     )
 }
@@ -141,6 +144,7 @@ internal fun TVWorkBrowseContent(
     onWorkSelected: (WorkViewModel) -> Unit,
     onWorkClicked: (WorkViewModel) -> Unit,
     onRetryClicked: () -> Unit,
+    onRetryTvShowsClicked: () -> Unit = onRetryClicked,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -172,6 +176,7 @@ internal fun TVWorkBrowseContent(
                     onSectionClicked = onSectionClicked,
                     onWorkSelected = onWorkSelected,
                     onWorkClicked = onWorkClicked,
+                    onRetryTvShowsClicked = onRetryTvShowsClicked,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -180,9 +185,9 @@ internal fun TVWorkBrowseContent(
 }
 
 @Composable
-private fun TVLoadingProgressScreen() {
+private fun TVLoadingProgressScreen(modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(BESTVTheme.colors.black),
         contentAlignment = Alignment.Center,
@@ -221,6 +226,7 @@ private fun TVBrowseSections(
     onWorkSelected: (WorkViewModel) -> Unit,
     onSectionClicked: (Int) -> Unit,
     onWorkClicked: (WorkViewModel) -> Unit,
+    onRetryTvShowsClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -295,6 +301,7 @@ private fun TVBrowseSections(
                         workSelected = workSelected,
                         onWorkSelected = onWorkSelected,
                         onWorkClicked = onWorkClicked,
+                        onRetryTvShowsClicked = onRetryTvShowsClicked,
                         modifier = Modifier,
                     )
                 }
@@ -394,6 +401,7 @@ private fun TVSection(
     workSelected: WorkViewModel?,
     onWorkSelected: (WorkViewModel) -> Unit,
     onWorkClicked: (WorkViewModel) -> Unit,
+    onRetryTvShowsClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (section) {
@@ -423,16 +431,40 @@ private fun TVSection(
             )
 
         is TvShows ->
-            TVSectionWorks(
-                sectionKey = section.saveableKey(),
-                focusRequester = focusRequester,
-                initiallyFocusedSections = initiallyFocusedSections,
-                workSelected = workSelected,
-                content = section.content,
-                onWorkSelected = onWorkSelected,
-                onWorkClicked = onWorkClicked,
-                modifier = modifier,
-            )
+            when (section.loadState) {
+                TvShowsLoadState.NotLoaded,
+                TvShowsLoadState.Loading -> TVLoadingProgressScreen(
+                    modifier = Modifier.focusRequester(focusRequester).focusable(),
+                )
+
+                TvShowsLoadState.Error -> TVErrorScreen(
+                    onRetryClick = onRetryTvShowsClicked,
+                    modifier = modifier,
+                    retryButtonFocusRequester = focusRequester,
+                )
+
+                TvShowsLoadState.Loaded -> {
+                    if (section.content.any { it.works.isNotEmpty() }) {
+                        TVSectionWorks(
+                            sectionKey = section.saveableKey(),
+                            focusRequester = focusRequester,
+                            initiallyFocusedSections = initiallyFocusedSections,
+                            workSelected = workSelected,
+                            content = section.content,
+                            onWorkSelected = onWorkSelected,
+                            onWorkClicked = onWorkClicked,
+                            modifier = modifier,
+                        )
+                    } else {
+                        Box(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .focusRequester(focusRequester)
+                                .focusable(),
+                        )
+                    }
+                }
+            }
     }
 }
 

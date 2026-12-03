@@ -96,6 +96,7 @@ private fun MobileBrowseLayout(
                 state = state,
                 onWorkClick = { onEvent(WorkBrowseEvent.WorkClicked(it)) },
                 onRetry = { onEvent(WorkBrowseEvent.RetryLoad) },
+                onRetryTvShows = { onEvent(WorkBrowseEvent.RetryTvShowsLoad) },
                 onSplashAnimationFinished = { onEvent(WorkBrowseEvent.SplashAnimationFinished) },
                 modifier = Modifier.fillMaxSize(),
             )

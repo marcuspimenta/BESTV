@@ -22,11 +22,13 @@ import com.pimenta.bestv.presentation.platform.ContentSourceLabelProvider
 import com.pimenta.bestv.presentation.route.search.SearchRoute
 import com.pimenta.bestv.presentation.route.WorkDetailsDestination
 import com.pimenta.bestv.workbrowse.domain.GetBrowseDataUseCase
+import com.pimenta.bestv.workbrowse.domain.GetTvShowBrowseDataUseCase
 import com.pimenta.bestv.workbrowse.domain.ObserveFavoritesUseCase
-import com.pimenta.bestv.workbrowse.domain.model.BrowseSectionDetails
+import com.pimenta.bestv.workbrowse.domain.model.BrowseSectionDomainModel
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseEffect
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseEvent
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState
+import com.pimenta.bestv.workbrowse.presentation.model.TvShowsLoadState
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.State.Error
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.State.Loaded
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.State.Loading
@@ -44,6 +46,7 @@ import com.pimenta.bestv.logging.logError
  */
 class WorkBrowseViewModel(
     private val getBrowseDataUseCase: GetBrowseDataUseCase,
+    private val getTvShowBrowseDataUseCase: GetTvShowBrowseDataUseCase,
     private val observeFavoritesUseCase: ObserveFavoritesUseCase,
     // private val loadRecommendationUseCase: LoadRecommendationUseCase,
     private val searchRoute: SearchRoute,
@@ -60,6 +63,7 @@ class WorkBrowseViewModel(
         when (event) {
             is WorkBrowseEvent.BackClicked -> handleBackClicked()
             is WorkBrowseEvent.RetryLoad -> handleLoadData()
+            is WorkBrowseEvent.RetryTvShowsLoad -> handleTvShowsLoad(retry = true)
             is WorkBrowseEvent.SplashAnimationFinished -> handleSplashAnimationFinished()
             is WorkBrowseEvent.SectionClicked -> handleSectionClicked(event.sectionClickedIndex)
             is WorkBrowseEvent.WorkSelected -> handleWorkSelected(event.work)
@@ -119,11 +123,11 @@ class WorkBrowseViewModel(
 
         viewModelScope.launch {
             try {
-                val sectionsDetails = getBrowseDataUseCase()
-                if (sectionsDetails.movieSections.isNotEmpty() || sectionsDetails.tvShowSections.isNotEmpty()) {
+                val movieSections = getBrowseDataUseCase()
+                if (movieSections.isNotEmpty()) {
                     awaitSplashAnimationFinished()
                 }
-                displayBrowseSections(sectionsDetails, currentState.latestFavorites)
+                displayBrowseSections(movieSections)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (exception: Exception) {
@@ -141,8 +145,31 @@ class WorkBrowseViewModel(
         }
     }
 
-    private fun displayBrowseSections(sectionsDetails: BrowseSectionDetails, favorites: List<WorkViewModel>) {
-        updateState { current -> current.withBrowseSections(sectionsDetails, favorites, resource) }
+    private fun displayBrowseSections(
+        movieSections: List<BrowseSectionDomainModel>,
+    ) {
+        updateState { current -> current.withBrowseSections(movieSections, current.latestFavorites, resource) }
+    }
+
+    private fun handleTvShowsLoad(retry: Boolean = false) {
+        val tvShows = (currentState.state as? Loaded)?.sections?.filterIsInstance<WorkBrowseState.Section.TvShows>()
+            ?.firstOrNull() ?: return
+        val expectedState = if (retry) TvShowsLoadState.Error else TvShowsLoadState.NotLoaded
+        if (tvShows.loadState != expectedState) return
+
+        updateState { it.withTvShowsLoadState(TvShowsLoadState.Loading) }
+        viewModelScope.launch {
+            try {
+                val tvShowSections = getTvShowBrowseDataUseCase()
+                updateState { current -> current.withTvShowSections(tvShowSections, resource) }
+            } catch (cancellation: CancellationException) {
+                updateState { it.withTvShowsLoadState(TvShowsLoadState.NotLoaded) }
+                throw cancellation
+            } catch (exception: Exception) {
+                logError(exception, "Error while loading TV browse data")
+                updateState { it.withTvShowsLoadState(TvShowsLoadState.Error) }
+            }
+        }
     }
 
     private fun updateLoadedFavorites(favorites: List<WorkViewModel>) {
@@ -157,21 +184,31 @@ class WorkBrowseViewModel(
     }
 
     private fun handleSectionClicked(selectedSectionIndex: Int) {
-        val currentState = currentState.state as? Loaded ?: return
-        when {
-            selectedSectionIndex == 0 -> {
-                emitEffect(WorkBrowseEffect.Navigate(searchRoute.buildSearchDestination()))
-            }
+        val loadedState = currentState.state as? Loaded ?: return
+        val selectedSection = loadedState.sections.getOrNull(selectedSectionIndex) ?: return
+        if (selectedSection is WorkBrowseState.Section.Search) {
+            emitEffect(WorkBrowseEffect.Navigate(searchRoute.buildSearchDestination()))
+            return
+        }
 
-            else -> {
-                updateState {
-                    it.copy(
-                        state = currentState.copy(
-                            selectedSectionIndex = selectedSectionIndex,
-                        ),
-                    )
+        updateState { current ->
+            val loaded = current.state as? Loaded ?: return@updateState current
+            val currentSectionIndex = loaded.sections.indexOfFirst { section ->
+                when (selectedSection) {
+                    is WorkBrowseState.Section.Movies -> section is WorkBrowseState.Section.Movies
+                    is WorkBrowseState.Section.TvShows -> section is WorkBrowseState.Section.TvShows
+                    is WorkBrowseState.Section.Favorites -> section is WorkBrowseState.Section.Favorites
+                    is WorkBrowseState.Section.Search -> false
                 }
             }
+            if (currentSectionIndex < 0) return@updateState current
+            current.copy(state = loaded.copy(selectedSectionIndex = currentSectionIndex))
+        }
+
+        if (selectedSection is WorkBrowseState.Section.TvShows &&
+            selectedSection.loadState == TvShowsLoadState.NotLoaded
+        ) {
+            handleTvShowsLoad()
         }
     }
 

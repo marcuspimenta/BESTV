@@ -24,6 +24,8 @@ sealed interface WorkBrowseEvent {
 
     data object RetryLoad : WorkBrowseEvent
 
+    data object RetryTvShowsLoad : WorkBrowseEvent
+
     data object SplashAnimationFinished : WorkBrowseEvent
 
     data class SectionClicked(

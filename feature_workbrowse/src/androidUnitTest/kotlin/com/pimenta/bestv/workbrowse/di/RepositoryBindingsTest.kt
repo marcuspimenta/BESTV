@@ -9,6 +9,7 @@ import com.pimenta.bestv.workbrowse.data.repository.GenreRepository as GenreRepo
 import com.pimenta.bestv.workbrowse.data.repository.MovieRepository as MovieRepositoryImpl
 import com.pimenta.bestv.workbrowse.data.repository.TvShowRepository as TvShowRepositoryImpl
 import com.pimenta.bestv.workbrowse.domain.GetBrowseDataUseCase
+import com.pimenta.bestv.workbrowse.domain.GetTvShowBrowseDataUseCase
 import com.pimenta.bestv.workbrowse.domain.ObserveFavoritesUseCase
 import com.pimenta.bestv.workbrowse.domain.repository.GenreRepository
 import com.pimenta.bestv.workbrowse.domain.repository.MovieRepository
@@ -40,6 +41,7 @@ class RepositoryBindingsTest {
         assertTrue(application.koin.get<TvShowRepository>() is TvShowRepositoryImpl)
         assertTrue(application.koin.get<GenreRepository>() is GenreRepositoryImpl)
         application.koin.get<GetBrowseDataUseCase>()
+        application.koin.get<GetTvShowBrowseDataUseCase>()
         application.koin.get<ObserveFavoritesUseCase>()
 
         application.close()

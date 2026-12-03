@@ -7,17 +7,14 @@ import com.pimenta.bestv.workbrowse.domain.model.BrowseCategoryKey
 import com.pimenta.bestv.workbrowse.domain.model.BrowseSectionDomainModel
 import com.pimenta.bestv.workbrowse.domain.model.GenreDomainModel
 import com.pimenta.bestv.workbrowse.domain.model.movieBrowseCategories
-import com.pimenta.bestv.workbrowse.domain.model.tvShowBrowseCategories
 import com.pimenta.bestv.workbrowse.domain.repository.GenreRepository
 import com.pimenta.bestv.workbrowse.domain.repository.MovieRepository
-import com.pimenta.bestv.workbrowse.domain.repository.TvShowRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 private val MOVIE_PAGE =
@@ -42,75 +39,38 @@ private val MOVIE_PAGE =
         ),
     )
 
-private val TV_SHOW_PAGE =
-    PageDomainModel(
-        page = 1,
-        totalPages = 1,
-        results =
-        listOf(
-            WorkDomainModel(
-                id = 2,
-                title = "Test show",
-                originalTitle = "Test show",
-                source = ContentSource.TMDB,
-                type = WorkDomainModel.Type.TV_SHOW,
-            ),
-        ),
-    )
-
 private val EMPTY_PAGE = PageDomainModel<WorkDomainModel>(page = 1, totalPages = 0, results = emptyList())
 private val MOVIE_GENRE = GenreDomainModel(id = 28, name = "Action", source = GenreDomainModel.Source.MOVIE)
-private val TV_SHOW_GENRE =
-    GenreDomainModel(
-        id = 10759,
-        name = "Action & Adventure",
-        source = GenreDomainModel.Source.TV_SHOW,
-    )
 
 class GetBrowseDataUseCaseTest {
     private val movieRepository: MovieRepository = mock()
-    private val tvShowRepository: TvShowRepository = mock()
     private val genreRepository: GenreRepository = mock()
-    private val useCase = GetBrowseDataUseCase(movieRepository, tvShowRepository, genreRepository)
+    private val useCase = GetBrowseDataUseCase(movieRepository, genreRepository)
 
     @Test
-    fun `loads first page of each category and genre from the appropriate repository`() = runTest {
+    fun `loads first page of each movie category and movie genre`() = runTest {
         stubSuccessfulRequests()
 
         val sections = useCase()
 
-        verify(movieRepository).getNowPlayingMovies(FIRST_PAGE)
-        verify(movieRepository).getPopularMovies(FIRST_PAGE)
-        verify(movieRepository).getTopRatedMovies(FIRST_PAGE)
-        verify(movieRepository).getUpComingMovies(FIRST_PAGE)
-        verify(tvShowRepository).getAiringTodayTvShows(FIRST_PAGE)
-        verify(tvShowRepository).getOnTheAirTvShows(FIRST_PAGE)
-        verify(tvShowRepository).getTopRatedTvShows(FIRST_PAGE)
-        verify(tvShowRepository).getPopularTvShows(FIRST_PAGE)
-        verify(genreRepository).getMovieGenres()
-        verify(genreRepository).getTvShowGenres()
-        verify(movieRepository).getMoviesByGenre(MOVIE_GENRE.id, FIRST_PAGE)
-        verify(tvShowRepository).getTvShowByGenre(TV_SHOW_GENRE.id, FIRST_PAGE)
+        org.mockito.kotlin.verify(movieRepository).getNowPlayingMovies(FIRST_PAGE)
+        org.mockito.kotlin.verify(movieRepository).getPopularMovies(FIRST_PAGE)
+        org.mockito.kotlin.verify(movieRepository).getTopRatedMovies(FIRST_PAGE)
+        org.mockito.kotlin.verify(movieRepository).getUpComingMovies(FIRST_PAGE)
+        org.mockito.kotlin.verify(genreRepository).getMovieGenres()
+        org.mockito.kotlin.verify(movieRepository).getMoviesByGenre(MOVIE_GENRE.id, FIRST_PAGE)
         assertEquals(
             movieBrowseCategories,
-            sections.movieSections.filterIsInstance<BrowseSectionDomainModel.TopContent>().map { it.category },
+            sections.filterIsInstance<BrowseSectionDomainModel.TopContent>().map { it.category },
         )
         assertEquals(
             listOf(MOVIE_GENRE),
-            sections.movieSections.filterIsInstance<BrowseSectionDomainModel.GenreContent>().map { it.genre },
-        )
-        assertEquals(
-            tvShowBrowseCategories,
-            sections.tvShowSections.filterIsInstance<BrowseSectionDomainModel.TopContent>().map { it.category },
-        )
-        assertEquals(
-            listOf(TV_SHOW_GENRE),
-            sections.tvShowSections.filterIsInstance<BrowseSectionDomainModel.GenreContent>().map { it.genre },
+            sections.filterIsInstance<BrowseSectionDomainModel.GenreContent>().map { it.genre },
         )
     }
 
     @Test
-    fun `partial remote group failure does not fail the browse operation`() = runTest {
+    fun `partial movie category failure does not fail browse operation`() = runTest {
         stubSuccessfulRequests()
         whenever(movieRepository.getPopularMovies(FIRST_PAGE))
             .thenThrow(RuntimeException("Popular movies unavailable"))
@@ -118,22 +78,21 @@ class GetBrowseDataUseCaseTest {
         val sections = useCase()
 
         assertTrue(
-            sections.movieSections.any {
+            sections.any {
                 it is BrowseSectionDomainModel.TopContent && it.category == BrowseCategoryKey.NOW_PLAYING_MOVIES
             },
         )
         assertTrue(
-            sections.movieSections.none {
+            sections.none {
                 it is BrowseSectionDomainModel.TopContent && it.category == BrowseCategoryKey.POPULAR_MOVIES
             },
         )
     }
 
     @Test
-    fun `all remote groups failing reports failure`() = runTest {
+    fun `all movie groups failing reports failure`() = runTest {
         stubCategoryFailures()
         whenever(genreRepository.getMovieGenres()).thenThrow(RuntimeException("Movie genres unavailable"))
-        whenever(genreRepository.getTvShowGenres()).thenThrow(RuntimeException("TV genres unavailable"))
 
         val error = runCatching { useCase() }.exceptionOrNull()
 
@@ -141,23 +100,17 @@ class GetBrowseDataUseCaseTest {
     }
 
     @Test
-    fun `successful empty responses count as a successful browse load`() = runTest {
+    fun `successful empty movie responses count as a successful browse load`() = runTest {
         stubEmptyCategoryResponses()
         whenever(genreRepository.getMovieGenres()).thenReturn(emptyList())
-        whenever(genreRepository.getTvShowGenres()).thenReturn(emptyList())
 
         val sections = useCase()
 
         assertEquals(
             movieBrowseCategories,
-            sections.movieSections.filterIsInstance<BrowseSectionDomainModel.TopContent>().map { it.category },
+            sections.filterIsInstance<BrowseSectionDomainModel.TopContent>().map { it.category },
         )
-        assertEquals(
-            tvShowBrowseCategories,
-            sections.tvShowSections.filterIsInstance<BrowseSectionDomainModel.TopContent>().map { it.category },
-        )
-        assertTrue(sections.movieSections.all { it.works.isEmpty() })
-        assertTrue(sections.tvShowSections.all { it.works.isEmpty() })
+        assertTrue(sections.all { it.works.isEmpty() })
     }
 
     @Test
@@ -185,14 +138,8 @@ class GetBrowseDataUseCaseTest {
         whenever(movieRepository.getPopularMovies(FIRST_PAGE)).thenReturn(MOVIE_PAGE)
         whenever(movieRepository.getTopRatedMovies(FIRST_PAGE)).thenReturn(MOVIE_PAGE)
         whenever(movieRepository.getUpComingMovies(FIRST_PAGE)).thenReturn(MOVIE_PAGE)
-        whenever(tvShowRepository.getAiringTodayTvShows(FIRST_PAGE)).thenReturn(TV_SHOW_PAGE)
-        whenever(tvShowRepository.getOnTheAirTvShows(FIRST_PAGE)).thenReturn(TV_SHOW_PAGE)
-        whenever(tvShowRepository.getTopRatedTvShows(FIRST_PAGE)).thenReturn(TV_SHOW_PAGE)
-        whenever(tvShowRepository.getPopularTvShows(FIRST_PAGE)).thenReturn(TV_SHOW_PAGE)
         whenever(genreRepository.getMovieGenres()).thenReturn(listOf(MOVIE_GENRE))
-        whenever(genreRepository.getTvShowGenres()).thenReturn(listOf(TV_SHOW_GENRE))
         whenever(movieRepository.getMoviesByGenre(MOVIE_GENRE.id, FIRST_PAGE)).thenReturn(MOVIE_PAGE)
-        whenever(tvShowRepository.getTvShowByGenre(TV_SHOW_GENRE.id, FIRST_PAGE)).thenReturn(TV_SHOW_PAGE)
     }
 
     private suspend fun stubCategoryFailures() {
@@ -200,10 +147,6 @@ class GetBrowseDataUseCaseTest {
         whenever(movieRepository.getPopularMovies(FIRST_PAGE)).thenThrow(RuntimeException("Unavailable"))
         whenever(movieRepository.getTopRatedMovies(FIRST_PAGE)).thenThrow(RuntimeException("Unavailable"))
         whenever(movieRepository.getUpComingMovies(FIRST_PAGE)).thenThrow(RuntimeException("Unavailable"))
-        whenever(tvShowRepository.getAiringTodayTvShows(FIRST_PAGE)).thenThrow(RuntimeException("Unavailable"))
-        whenever(tvShowRepository.getOnTheAirTvShows(FIRST_PAGE)).thenThrow(RuntimeException("Unavailable"))
-        whenever(tvShowRepository.getTopRatedTvShows(FIRST_PAGE)).thenThrow(RuntimeException("Unavailable"))
-        whenever(tvShowRepository.getPopularTvShows(FIRST_PAGE)).thenThrow(RuntimeException("Unavailable"))
     }
 
     private suspend fun stubEmptyCategoryResponses() {
@@ -211,10 +154,6 @@ class GetBrowseDataUseCaseTest {
         whenever(movieRepository.getPopularMovies(FIRST_PAGE)).thenReturn(EMPTY_PAGE)
         whenever(movieRepository.getTopRatedMovies(FIRST_PAGE)).thenReturn(EMPTY_PAGE)
         whenever(movieRepository.getUpComingMovies(FIRST_PAGE)).thenReturn(EMPTY_PAGE)
-        whenever(tvShowRepository.getAiringTodayTvShows(FIRST_PAGE)).thenReturn(EMPTY_PAGE)
-        whenever(tvShowRepository.getOnTheAirTvShows(FIRST_PAGE)).thenReturn(EMPTY_PAGE)
-        whenever(tvShowRepository.getTopRatedTvShows(FIRST_PAGE)).thenReturn(EMPTY_PAGE)
-        whenever(tvShowRepository.getPopularTvShows(FIRST_PAGE)).thenReturn(EMPTY_PAGE)
     }
 
     private companion object {

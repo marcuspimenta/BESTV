@@ -18,7 +18,6 @@ import com.pimenta.bestv.domain.model.WorkDomainModel
 import com.pimenta.bestv.presentation.model.WorkType
 import com.pimenta.bestv.presentation.model.WorkViewModel
 import com.pimenta.bestv.presentation.platform.ContentSourceLabelProvider
-import com.pimenta.bestv.workbrowse.domain.model.BrowseSectionDetails
 import com.pimenta.bestv.workbrowse.domain.model.BrowseSectionDomainModel
 import com.pimenta.bestv.workbrowse.presentation.mapper.toViewModels
 import com.pimenta.bestv.workbrowse.presentation.model.ContentSection
@@ -29,28 +28,66 @@ import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.M
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.Search
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.TvShows
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.State.Loaded
+import com.pimenta.bestv.workbrowse.presentation.model.TvShowsLoadState
 
 internal fun WorkBrowseState.withBrowseSections(
-    details: BrowseSectionDetails,
+    movieDetails: List<BrowseSectionDomainModel>,
     favorites: List<WorkViewModel>,
     resource: ContentSourceLabelProvider,
 ): WorkBrowseState {
     val favoriteIds = favorites.mapTo(mutableSetOf()) { it.type to it.id }
-    val movieSections = details.movieSections.withFavoriteFlags(favoriteIds).toViewModels(resource)
-    val tvShowSections = details.tvShowSections.withFavoriteFlags(favoriteIds).toViewModels(resource)
+    val movieSections = movieDetails.withFavoriteFlags(favoriteIds).toViewModels(resource)
     val favoriteSections = favorites.toFavoriteSections()
-    val sections = listOfNotNull(
-        Search,
-        Movies(movieSections).takeIf { it.content.isNotEmpty() },
-        TvShows(tvShowSections).takeIf { it.content.isNotEmpty() },
-        Favorites(favoriteSections).takeIf { it.content.isNotEmpty() },
-    )
     val previous = state as? Loaded
+    val previousTvShows = previous?.sections?.filterIsInstance<TvShows>()?.firstOrNull()
+    val tvShows = previousTvShows ?: TvShows(emptyList(), TvShowsLoadState.NotLoaded)
+    val sections = buildList {
+        add(Search)
+        if (movieSections.isNotEmpty()) add(Movies(movieSections))
+        add(tvShows)
+        if (favoriteSections.isNotEmpty()) add(Favorites(favoriteSections))
+    }
+    val previousSelection = previous?.sections?.getOrNull(previous.selectedSectionIndex)
+    val selectedSectionIndex = when (previousSelection) {
+        is Movies -> sections.indexOfFirst { it is Movies }
+        is TvShows -> sections.indexOfFirst { it is TvShows }
+        is Favorites -> sections.indexOfFirst { it is Favorites }
+        Search -> sections.indexOfFirst { it is Search }
+        null -> -1
+    }.takeIf { it >= 0 } ?: sections.indexOfFirst { it is Movies }.takeIf { it >= 0 } ?: 0
     return copy(
         state = Loaded(
             workSelected = previous?.workSelected,
-            selectedSectionIndex = (previous?.selectedSectionIndex ?: 1).coerceAtMost(sections.lastIndex),
+            selectedSectionIndex = selectedSectionIndex,
             sections = sections,
+        ),
+    )
+}
+
+internal fun WorkBrowseState.withTvShowSections(
+    details: List<BrowseSectionDomainModel>,
+    resource: ContentSourceLabelProvider,
+): WorkBrowseState {
+    val favoriteIds = latestFavorites.mapTo(mutableSetOf()) { it.type to it.id }
+    val tvShowSections = details.withFavoriteFlags(favoriteIds).toViewModels(resource)
+    val loaded = state as? Loaded ?: return this
+    return copy(
+        state = loaded.copy(
+            sections = loaded.sections.map { section ->
+                if (section is TvShows) section.copy(content = tvShowSections, loadState = TvShowsLoadState.Loaded)
+                else section
+            },
+        ),
+    )
+}
+
+internal fun WorkBrowseState.withTvShowsLoadState(loadState: TvShowsLoadState): WorkBrowseState {
+    val loaded = state as? Loaded ?: return this
+    return copy(
+        state = loaded.copy(
+            sections = loaded.sections.map { section ->
+                if (section is TvShows) section.copy(loadState = loadState) else section
+            },
         ),
     )
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +40,7 @@ import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.Favorites
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.Movies
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState.Section.TvShows
+import com.pimenta.bestv.workbrowse.presentation.model.TvShowsLoadState
 import com.pimenta.bestv.workbrowse.presentation.model.lazyContentType
 import com.pimenta.bestv.workbrowse.presentation.model.lazyListKey
 
@@ -47,6 +49,7 @@ fun MobileBrowseContent(
     state: WorkBrowseState,
     onWorkClick: (WorkViewModel) -> Unit,
     onRetry: () -> Unit,
+    onRetryTvShows: () -> Unit,
     onSplashAnimationFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -92,33 +95,61 @@ fun MobileBrowseContent(
                     label = "browseSectionTransition",
                 ) { sectionIndex ->
                     val selected = currentState.sections.getOrNull(sectionIndex)
-                    val sectionContent = when (selected) {
-                        is Movies -> selected.content
-                        is TvShows -> selected.content
-                        is Favorites -> selected.content
-                        else -> emptyList()
-                    }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = BESTVTheme.scale.s600),
-                    ) {
-                        items(
-                            items = sectionContent,
-                            key = { it.lazyListKey() },
-                            contentType = { it.lazyContentType() },
-                        ) { content ->
-                            AnimatedVisibility(
-                                visible = hasPlayedEntrance,
-                                enter = slideInHorizontally(
-                                    initialOffsetX = { it },
-                                    animationSpec = tween(durationMillis = 450),
-                                ) + fadeIn(animationSpec = tween(durationMillis = 350)),
+                    when (selected) {
+                        is TvShows -> when (selected.loadState) {
+                            TvShowsLoadState.NotLoaded,
+                            TvShowsLoadState.Loading -> Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                MobileContentRow(content, onWorkClick)
+                                CircularProgressIndicator(color = BESTVTheme.colors.white)
                             }
+
+                            TvShowsLoadState.Error -> Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) { MobileError(onRetry = onRetryTvShows) }
+
+                            TvShowsLoadState.Loaded -> BrowseSectionRows(
+                                sections = selected.content,
+                                hasPlayedEntrance = hasPlayedEntrance,
+                                onWorkClick = onWorkClick,
+                            )
                         }
+
+                        is Movies -> BrowseSectionRows(selected.content, hasPlayedEntrance, onWorkClick)
+                        is Favorites -> BrowseSectionRows(selected.content, hasPlayedEntrance, onWorkClick)
+                        else -> Unit
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowseSectionRows(
+    sections: List<ContentSection>,
+    hasPlayedEntrance: Boolean,
+    onWorkClick: (WorkViewModel) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = BESTVTheme.scale.s600),
+    ) {
+        items(
+            items = sections,
+            key = { it.lazyListKey() },
+            contentType = { it.lazyContentType() },
+        ) { content ->
+            AnimatedVisibility(
+                visible = hasPlayedEntrance,
+                enter = slideInHorizontally(
+                    initialOffsetX = { it },
+                    animationSpec = tween(durationMillis = 450),
+                ) + fadeIn(animationSpec = tween(durationMillis = 350)),
+            ) {
+                MobileContentRow(content, onWorkClick)
             }
         }
     }

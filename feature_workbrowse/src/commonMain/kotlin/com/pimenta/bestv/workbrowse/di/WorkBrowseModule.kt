@@ -26,6 +26,7 @@ import com.pimenta.bestv.workbrowse.data.repository.GenreRepository
 import com.pimenta.bestv.workbrowse.data.repository.MovieRepository
 import com.pimenta.bestv.workbrowse.data.repository.TvShowRepository
 import com.pimenta.bestv.workbrowse.domain.GetBrowseDataUseCase
+import com.pimenta.bestv.workbrowse.domain.GetTvShowBrowseDataUseCase
 import com.pimenta.bestv.workbrowse.domain.ObserveFavoritesUseCase
 import com.pimenta.bestv.workbrowse.domain.repository.GenreRepository as GenreRepositoryPort
 import com.pimenta.bestv.workbrowse.domain.repository.MovieRepository as MovieRepositoryPort
@@ -85,6 +86,7 @@ val workBrowseModule = module {
 
     // UseCases
     factoryOf(::GetBrowseDataUseCase)
+    factoryOf(::GetTvShowBrowseDataUseCase)
     factoryOf(::ObserveFavoritesUseCase)
 
     // ViewModel

@@ -10,13 +10,14 @@ import com.pimenta.bestv.presentation.route.WorkDetailsDestination
 import com.pimenta.bestv.presentation.route.search.SearchRoute
 import com.pimenta.bestv.workbrowse.domain.ObserveFavoritesUseCase
 import com.pimenta.bestv.workbrowse.domain.GetBrowseDataUseCase
+import com.pimenta.bestv.workbrowse.domain.GetTvShowBrowseDataUseCase
 import com.pimenta.bestv.workbrowse.domain.model.BrowseCategoryKey
-import com.pimenta.bestv.workbrowse.domain.model.BrowseSectionDetails
 import com.pimenta.bestv.workbrowse.domain.model.BrowseSectionDomainModel
 import com.pimenta.bestv.workbrowse.presentation.model.ContentSection
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseEffect
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseEvent
 import com.pimenta.bestv.workbrowse.presentation.model.WorkBrowseState
+import com.pimenta.bestv.workbrowse.presentation.model.TvShowsLoadState
 import com.pimenta.bestv.workbrowse.presentation.model.TopWorkTypeViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -35,6 +36,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -44,6 +46,9 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 
 private val WORK =
@@ -85,13 +90,13 @@ private fun domainSection(category: BrowseCategoryKey, work: WorkDomainModel) =
     BrowseSectionDomainModel.TopContent(category = category, works = listOf(work))
 
 private val BROWSE_SECTIONS =
-    BrowseSectionDetails(
-        movieSections = listOf(
-            domainSection(BrowseCategoryKey.NOW_PLAYING_MOVIES, domainWork(1, WorkDomainModel.Type.MOVIE)),
-        ),
-        tvShowSections = listOf(
-            domainSection(BrowseCategoryKey.AIRING_TODAY_TV_SHOWS, domainWork(2, WorkDomainModel.Type.TV_SHOW)),
-        ),
+    listOf(
+        domainSection(BrowseCategoryKey.NOW_PLAYING_MOVIES, domainWork(1, WorkDomainModel.Type.MOVIE)),
+    )
+
+private val TV_SHOW_BROWSE_SECTIONS =
+    listOf(
+        domainSection(BrowseCategoryKey.AIRING_TODAY_TV_SHOWS, domainWork(2, WorkDomainModel.Type.TV_SHOW)),
     )
 
 private typealias WorkBrowseViewModelStateLoaded = WorkBrowseState.State.Loaded
@@ -104,6 +109,7 @@ private typealias WorkBrowseViewModelSectionFavorites = WorkBrowseState.Section.
 class WorkBrowseViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private val getBrowseDataUseCase: GetBrowseDataUseCase = mock()
+    private val getTvShowBrowseDataUseCase: GetTvShowBrowseDataUseCase = mock()
     private val observeFavoritesUseCase: ObserveFavoritesUseCase = mock()
     private val observedFavorites = MutableStateFlow<List<WorkDomainModel>>(emptyList())
     private val searchRoute: SearchRoute = mock()
@@ -114,6 +120,7 @@ class WorkBrowseViewModelTest {
     fun setUp() = runTest(testDispatcher) {
         Dispatchers.setMain(testDispatcher)
         whenever(getBrowseDataUseCase()).thenReturn(BROWSE_SECTIONS)
+        whenever(getTvShowBrowseDataUseCase()).thenReturn(TV_SHOW_BROWSE_SECTIONS)
         whenever(observeFavoritesUseCase()).thenReturn(observedFavorites)
         whenever(resource.labelFor(ContentSource.TMDB)).thenReturn("tmdb")
     }
@@ -126,6 +133,7 @@ class WorkBrowseViewModelTest {
     private fun TestScope.createViewModel(): WorkBrowseViewModel {
         val viewModel = WorkBrowseViewModel(
             getBrowseDataUseCase = getBrowseDataUseCase,
+            getTvShowBrowseDataUseCase = getTvShowBrowseDataUseCase,
             observeFavoritesUseCase = observeFavoritesUseCase,
             searchRoute = searchRoute,
             resource = resource,
@@ -176,12 +184,21 @@ class WorkBrowseViewModelTest {
 
     @Test
     fun `empty successful response displays Search without waiting for splash completion`() = runTest(testDispatcher) {
-        whenever(getBrowseDataUseCase()).thenReturn(BrowseSectionDetails(emptyList(), emptyList()))
+        whenever(getBrowseDataUseCase()).thenReturn(emptyList())
         viewModel = createViewModel()
         advanceUntilIdle()
 
         val loaded = viewModel.state.value.state as WorkBrowseViewModelStateLoaded
-        assertEquals(listOf(WorkBrowseState.Section.Search), loaded.sections)
+        val expectedSections: List<WorkBrowseState.Section> = listOf(
+            WorkBrowseState.Section.Search,
+            WorkBrowseState.Section.TvShows(emptyList(), TvShowsLoadState.NotLoaded),
+        )
+        assertEquals(
+            expectedSections,
+            loaded.sections,
+        )
+        assertEquals(0, loaded.selectedSectionIndex)
+        verifyNoInteractions(getTvShowBrowseDataUseCase)
     }
 
     @Test
@@ -220,14 +237,96 @@ class WorkBrowseViewModelTest {
 
     @Test
     fun `partial network response displays its successful sections`() = runTest(testDispatcher) {
-        whenever(getBrowseDataUseCase()).thenReturn(BROWSE_SECTIONS.copy(tvShowSections = emptyList()))
+        whenever(getBrowseDataUseCase()).thenReturn(BROWSE_SECTIONS)
         viewModel = createViewModel()
         advanceUntilIdle()
         transitionToLoadedState()
 
         val loaded = viewModel.state.value.state as WorkBrowseState.State.Loaded
         assertEquals(1, loaded.sections.filterIsInstance<WorkBrowseState.Section.Movies>().size)
-        assertTrue(loaded.sections.none { it is WorkBrowseState.Section.TvShows })
+        val tvShows = loaded.sections.filterIsInstance<WorkBrowseState.Section.TvShows>().single()
+        assertEquals(TvShowsLoadState.NotLoaded, tvShows.loadState)
+        verifyNoInteractions(getTvShowBrowseDataUseCase)
+    }
+
+    @Test
+    fun `selecting TV Shows loads and retains data for later selections`() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        transitionToLoadedState()
+        verifyNoInteractions(getTvShowBrowseDataUseCase)
+
+        viewModel.handleEvent(WorkBrowseEvent.SectionClicked(2))
+        advanceUntilIdle()
+
+        var loaded = viewModel.state.value.state as WorkBrowseState.State.Loaded
+        var tvShows = loaded.sections.filterIsInstance<WorkBrowseState.Section.TvShows>().single()
+        assertEquals(2, loaded.selectedSectionIndex)
+        assertEquals(TvShowsLoadState.Loaded, tvShows.loadState)
+        assertEquals(2, tvShows.content.single().works.single().id)
+
+        viewModel.handleEvent(WorkBrowseEvent.SectionClicked(1))
+        viewModel.handleEvent(WorkBrowseEvent.SectionClicked(2))
+        advanceUntilIdle()
+
+        loaded = viewModel.state.value.state as WorkBrowseState.State.Loaded
+        tvShows = loaded.sections.filterIsInstance<WorkBrowseState.Section.TvShows>().single()
+        assertEquals(TvShowsLoadState.Loaded, tvShows.loadState)
+        verify(getTvShowBrowseDataUseCase).invoke()
+    }
+
+    @Test
+    fun `reselecting while TV Shows is loading does not duplicate requests`() = runTest(testDispatcher) {
+        val tvShowsLoaded = CompletableDeferred<List<BrowseSectionDomainModel>>()
+        whenever(getTvShowBrowseDataUseCase()).doSuspendableAnswer { tvShowsLoaded.await() }
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        transitionToLoadedState()
+
+        viewModel.handleEvent(WorkBrowseEvent.SectionClicked(2))
+        runCurrent()
+        viewModel.handleEvent(WorkBrowseEvent.SectionClicked(2))
+        runCurrent()
+
+        val loading = viewModel.state.value.state as WorkBrowseState.State.Loaded
+        assertEquals(
+            TvShowsLoadState.Loading,
+            loading.sections.filterIsInstance<WorkBrowseState.Section.TvShows>().single().loadState,
+        )
+        verify(getTvShowBrowseDataUseCase).invoke()
+
+        tvShowsLoaded.complete(TV_SHOW_BROWSE_SECTIONS)
+        advanceUntilIdle()
+        verify(getTvShowBrowseDataUseCase).invoke()
+    }
+
+    @Test
+    fun `TV Shows failure can be retried without losing movie content`() = runTest(testDispatcher) {
+        whenever(getTvShowBrowseDataUseCase())
+            .thenThrow(RuntimeException("TV browse unavailable"))
+            .thenReturn(TV_SHOW_BROWSE_SECTIONS)
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        transitionToLoadedState()
+
+        viewModel.handleEvent(WorkBrowseEvent.SectionClicked(2))
+        advanceUntilIdle()
+
+        var loaded = viewModel.state.value.state as WorkBrowseState.State.Loaded
+        var tvShows = loaded.sections.filterIsInstance<WorkBrowseState.Section.TvShows>().single()
+        var movies = loaded.sections.filterIsInstance<WorkBrowseState.Section.Movies>().single()
+        assertEquals(TvShowsLoadState.Error, tvShows.loadState)
+        assertEquals(1, movies.content.single().works.single().id)
+
+        viewModel.handleEvent(WorkBrowseEvent.RetryTvShowsLoad)
+        advanceUntilIdle()
+
+        loaded = viewModel.state.value.state as WorkBrowseState.State.Loaded
+        tvShows = loaded.sections.filterIsInstance<WorkBrowseState.Section.TvShows>().single()
+        movies = loaded.sections.filterIsInstance<WorkBrowseState.Section.Movies>().single()
+        assertEquals(TvShowsLoadState.Loaded, tvShows.loadState)
+        assertEquals(1, movies.content.single().works.single().id)
+        verify(getTvShowBrowseDataUseCase, times(2)).invoke()
     }
 
     @Test
@@ -299,7 +398,7 @@ class WorkBrowseViewModelTest {
 
     @Test
     fun `favorite observer cancellation is propagated`() = runTest(testDispatcher) {
-        val refreshFinished = CompletableDeferred<BrowseSectionDetails>()
+        val refreshFinished = CompletableDeferred<List<BrowseSectionDomainModel>>()
         var observerJob: Job? = null
         whenever(observeFavoritesUseCase()).thenReturn(
             flow {
@@ -384,10 +483,11 @@ class WorkBrowseViewModelTest {
         advanceUntilIdle()
         transitionToLoadedState()
 
-        viewModel.handleEvent(WorkBrowseEvent.SectionClicked(2))
+        viewModel.handleEvent(WorkBrowseEvent.SectionClicked(1))
         advanceUntilIdle()
 
-        assertEquals(2, (viewModel.state.value.state as WorkBrowseViewModelStateLoaded).selectedSectionIndex)
+        assertEquals(1, (viewModel.state.value.state as WorkBrowseViewModelStateLoaded).selectedSectionIndex)
+        verifyNoInteractions(getTvShowBrowseDataUseCase)
     }
 
     @Test
