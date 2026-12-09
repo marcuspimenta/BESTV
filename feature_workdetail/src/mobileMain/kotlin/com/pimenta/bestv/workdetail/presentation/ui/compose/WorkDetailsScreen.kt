@@ -131,6 +131,7 @@ fun WorkDetailsScreen(
                 cardBackgroundColor = collapsedAppBarBackgroundColor,
                 listState = listState,
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                measureHeaderTitlePosition = collapseThreshold == Int.MAX_VALUE,
                 onEvent = viewModel::handleEvent,
                 onListViewportTopChanged = {
                     if (!listViewportTop.isFinite()) {

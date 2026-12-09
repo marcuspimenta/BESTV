@@ -117,6 +117,7 @@ fun CastDetailsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(contentPadding),
+            measureTitlePosition = collapseThreshold == Int.MAX_VALUE,
             onEvent = viewModel::handleEvent,
             onViewportTopChanged = {
                 if (!viewportTop.isFinite()) {
@@ -182,6 +183,7 @@ private fun MobileCastDetailsContent(
     state: CastDetailsState,
     scrollState: ScrollState,
     modifier: Modifier = Modifier,
+    measureTitlePosition: Boolean,
     onEvent: (CastDetailsEvent) -> Unit,
     onViewportTopChanged: (Float) -> Unit,
     onTitleBottomChanged: (Float) -> Unit,
@@ -208,6 +210,7 @@ private fun MobileCastDetailsContent(
                 castDetails = state,
                 scrollState = scrollState,
                 modifier = modifier,
+                measureTitlePosition = measureTitlePosition,
                 onEvent = onEvent,
                 onViewportTopChanged = onViewportTopChanged,
                 onTitleBottomChanged = onTitleBottomChanged,
@@ -220,6 +223,7 @@ private fun MobileCastDetailsLoadedContent(
     castDetails: CastDetailsState.Loaded,
     scrollState: ScrollState,
     modifier: Modifier,
+    measureTitlePosition: Boolean,
     onEvent: (CastDetailsEvent) -> Unit,
     onViewportTopChanged: (Float) -> Unit,
     onTitleBottomChanged: (Float) -> Unit,
@@ -230,7 +234,7 @@ private fun MobileCastDetailsLoadedContent(
                 onViewportTopChanged(coordinates.boundsInRoot().top)
             }.verticalScroll(scrollState),
     ) {
-        MobileCastHeader(castDetails.cast, onTitleBottomChanged)
+        MobileCastHeader(castDetails.cast, measureTitlePosition, onTitleBottomChanged)
         if (castDetails.movies.isNotEmpty()) {
             MobileWorkRow(
                 title = stringResource(CommonRes.string.movies_title),
@@ -251,6 +255,7 @@ private fun MobileCastDetailsLoadedContent(
 @Composable
 private fun MobileCastHeader(
     cast: CastViewModel,
+    measureTitlePosition: Boolean,
     onTitleBottomChanged: (Float) -> Unit,
 ) {
     Column(
@@ -277,8 +282,12 @@ private fun MobileCastHeader(
                     cast.name,
                     style = MaterialTheme.typography.headlineSmall,
                     color = BESTVTheme.colors.white,
-                    modifier = Modifier.onGloballyPositioned { coordinates ->
-                        onTitleBottomChanged(coordinates.boundsInRoot().bottom)
+                    modifier = if (measureTitlePosition) {
+                        Modifier.onGloballyPositioned { coordinates ->
+                            onTitleBottomChanged(coordinates.boundsInRoot().bottom)
+                        }
+                    } else {
+                        Modifier
                     },
                 )
                 if (cast.character.isNotBlank()) {

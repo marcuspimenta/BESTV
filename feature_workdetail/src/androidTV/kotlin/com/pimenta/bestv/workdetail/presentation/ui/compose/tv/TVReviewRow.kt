@@ -135,8 +135,10 @@ private fun TVReviewCard(
                     .heightIn(min = BESTVTheme.scale.s1000)
                     .animateContentSize()
                     .then(initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
-                    .focusProperties { canFocus = hasOverflow }
-                    .semantics { stateDescription = expansionLabel },
+                    .focusProperties { canFocus = hasOverflow || initialFocusRequester != null }
+                    .semantics {
+                        if (hasOverflow) stateDescription = expansionLabel
+                    },
                 interactionSource = interactionSource,
                 colors = CardDefaults.colors(
                     containerColor = BESTVTheme.colors.reviewCardSurface,

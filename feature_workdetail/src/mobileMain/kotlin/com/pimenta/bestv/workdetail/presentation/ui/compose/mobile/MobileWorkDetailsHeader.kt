@@ -42,6 +42,7 @@ internal fun MobileWorkDetailsHeader(
     backgroundColor: Color,
     crew: List<CrewViewModel> = emptyList(),
     providers: WatchProvidersViewModel?,
+    measureTitlePosition: Boolean,
     onTitleBottomChanged: (Float) -> Unit,
     onBackdropColorChanged: (String, Color) -> Unit,
 ) {
@@ -93,8 +94,12 @@ internal fun MobileWorkDetailsHeader(
                     color = BESTVTheme.colors.white,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.onGloballyPositioned { coordinates ->
-                        onTitleBottomChanged(coordinates.boundsInRoot().bottom)
+                    modifier = if (measureTitlePosition) {
+                        Modifier.onGloballyPositioned { coordinates ->
+                            onTitleBottomChanged(coordinates.boundsInRoot().bottom)
+                        }
+                    } else {
+                        Modifier
                     },
                 )
                 Text(
