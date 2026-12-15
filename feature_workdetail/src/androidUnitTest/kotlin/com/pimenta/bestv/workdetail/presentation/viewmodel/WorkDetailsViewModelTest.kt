@@ -170,9 +170,11 @@ class WorkDetailsViewModelTest {
     private val getSimilarByWorkUseCase: GetSimilarByWorkUseCase = mock()
     private val castDetailsRoute: CastDetailsRoute = mock()
     private val resource: Resource = mock()
-    private val viewModel =
+    private val viewModel = createViewModel()
+
+    private fun createViewModel(work: WorkViewModel = WORK) =
         WorkDetailsViewModel(
-            work = WORK,
+            work = work,
             setFavoriteUseCase = setFavoriteUseCase,
             getWorkDetailsUseCase = getWorkDetailsUseCase,
             getReviewByWorkUseCase = getReviewByWorkUseCase,
@@ -202,7 +204,24 @@ class WorkDetailsViewModelTest {
         val initialState = viewModel.state.value
         assertEquals(WORK, initialState.work)
         assertTrue(initialState.state is WorkDetailsState.State.Loading)
+        assertFalse(initialState.isBackdropReady)
     }
+
+    @Test
+    fun `initial state is ready when the work has no backdrop`() {
+        assertTrue(createViewModel(WORK.copy(backdropUrl = "")).initialState.isBackdropReady)
+    }
+
+    @Test
+    fun `backdrop load completion updates readiness only for the current work`() =
+        runTest(testDispatcher) {
+            startInitialContent()
+            viewModel.handleEvent(WorkDetailsEvent.BackdropLoadCompleted("https://example.com/other.jpg"))
+            assertFalse(viewModel.state.value.isBackdropReady)
+
+            viewModel.handleEvent(WorkDetailsEvent.BackdropLoadCompleted(WORK.backdropUrl))
+            assertTrue(viewModel.state.value.isBackdropReady)
+        }
 
     @Test
     fun `loadData should update state with loaded data`() =

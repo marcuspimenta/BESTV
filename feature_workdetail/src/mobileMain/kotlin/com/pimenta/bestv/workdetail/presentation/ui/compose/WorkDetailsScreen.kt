@@ -41,20 +41,24 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import coil3.compose.AsyncImage
 import com.pimenta.bestv.presentation.theme.BESTVTheme
 import com.pimenta.bestv.workdetail.presentation.ui.compose.mobile.MobileWorkDetailsContent
 import com.pimenta.bestv.workdetail.resources.Res
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEffect.Navigate
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEffect.OpenExternalUrl
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.ActionButtonClicked
+import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.BackdropLoadCompleted
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState.ActionButton.SaveWork
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState.Content.Header
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState.State.Loaded
@@ -76,6 +80,7 @@ fun WorkDetailsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val workId = state.work.id
+    val backdropUrl = state.work.backdropUrl
     var listViewportTop by remember(workId) { mutableFloatStateOf(Float.NaN) }
     var headerTitleBottom by remember(workId) { mutableFloatStateOf(Float.NaN) }
     // Keep the threshold with the back-stack entry; the header may be off-screen when it returns.
@@ -125,6 +130,22 @@ fun WorkDetailsScreen(
         containerColor = screenBackgroundColor,
     ) { contentPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
+            if (!state.isBackdropReady) {
+                AsyncImage(
+                    model = backdropUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(0f),
+                    onSuccess = {
+                        viewModel.handleEvent(BackdropLoadCompleted(backdropUrl))
+                    },
+                    onError = {
+                        viewModel.handleEvent(BackdropLoadCompleted(backdropUrl))
+                    },
+                )
+            }
             MobileWorkDetailsContent(
                 state = state,
                 backgroundColor = screenBackgroundColor,
@@ -172,7 +193,7 @@ fun WorkDetailsScreen(
                 showTitle = showCollapsedTitle,
                 backgroundColor = appBarBackgroundColor,
                 elevation = appBarElevation,
-                saveAction = saveAction,
+                saveAction = saveAction.takeIf { state.isBackdropReady },
                 onSaveClick = { viewModel.handleEvent(ActionButtonClicked(it)) },
                 onBack = onBack,
                 modifier = Modifier.align(Alignment.TopCenter),

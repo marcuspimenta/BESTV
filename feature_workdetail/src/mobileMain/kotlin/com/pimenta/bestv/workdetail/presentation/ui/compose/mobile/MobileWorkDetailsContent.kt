@@ -100,19 +100,31 @@ internal fun MobileWorkDetailsContent(
                     )
                 }
 
-            is Loaded ->
-                MobileWorkDetailsList(
-                    work = state.work,
-                    backgroundColor = backgroundColor,
-                    cardBackgroundColor = cardBackgroundColor,
-                    content = current,
-                    listState = listState,
-                    measureHeaderTitlePosition = measureHeaderTitlePosition,
-                    onEvent = onEvent,
-                    onListViewportTopChanged = onListViewportTopChanged,
-                    onHeaderTitleBottomChanged = onHeaderTitleBottomChanged,
-                    onBackdropColorChanged = onBackdropColorChanged,
-                )
+            is Loaded -> {
+                if (state.isBackdropReady) {
+                    MobileWorkDetailsList(
+                        work = state.work,
+                        backgroundColor = backgroundColor,
+                        cardBackgroundColor = cardBackgroundColor,
+                        content = current,
+                        listState = listState,
+                        measureHeaderTitlePosition = measureHeaderTitlePosition,
+                        onEvent = onEvent,
+                        onListViewportTopChanged = onListViewportTopChanged,
+                        onHeaderTitleBottomChanged = onHeaderTitleBottomChanged,
+                        onBackdropColorChanged = onBackdropColorChanged,
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MobileLoading()
+                    }
+                }
+            }
         }
     }
 }

@@ -39,6 +39,7 @@ import com.pimenta.bestv.workdetail.presentation.model.ErrorType.FavoriteError
 import com.pimenta.bestv.workdetail.presentation.model.VideoViewModel
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEffect
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent
+import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.BackdropLoadCompleted
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.ActionButtonClicked
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.CastClicked
 import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsEvent.ClearScrollIndex
@@ -81,7 +82,11 @@ class WorkDetailsViewModel(
     private val castDetailsRoute: CastDetailsRoute,
     private val resource: ContentSourceLabelProvider,
 ) : BaseViewModel<WorkDetailsState, WorkDetailsEffect>(
-    WorkDetailsState(work, Loading),
+    WorkDetailsState(
+        work = work,
+        state = Loading,
+        isBackdropReady = work.backdropUrl.isBlank(),
+    ),
 ) {
     override fun initContent() {
         loadData()
@@ -90,6 +95,7 @@ class WorkDetailsViewModel(
     fun handleEvent(event: WorkDetailsEvent) {
         when (event) {
             is RetryLoad -> retryLoad()
+            is BackdropLoadCompleted -> backdropLoadCompleted(event.backdropUrl)
             is ActionButtonClicked -> actionButtonClicked(event.action)
             is LoadMoreReviews -> loadMoreReviews()
             is LoadMoreRecommendations -> loadMoreRecommendations()
@@ -100,6 +106,16 @@ class WorkDetailsViewModel(
             is ShowError -> showError(event.error)
             is DismissError -> dismissError()
             is ClearScrollIndex -> clearScrollIndex()
+        }
+    }
+
+    private fun backdropLoadCompleted(backdropUrl: String) {
+        updateState { state ->
+            if (state.work.backdropUrl == backdropUrl) {
+                state.copy(isBackdropReady = true)
+            } else {
+                state
+            }
         }
     }
 

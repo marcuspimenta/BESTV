@@ -21,6 +21,10 @@ import com.pimenta.bestv.workdetail.presentation.model.WorkDetailsState.ActionBu
 sealed interface WorkDetailsEvent {
     data object RetryLoad : WorkDetailsEvent
 
+    data class BackdropLoadCompleted(
+        val backdropUrl: String,
+    ) : WorkDetailsEvent
+
     data class ActionButtonClicked(
         val action: ActionButton,
     ) : WorkDetailsEvent
